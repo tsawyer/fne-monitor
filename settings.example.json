@@ -1,0 +1,15 @@
+{
+  "title": "My FNE",
+  "links": [{"text": "Example link", "url": "https://example.com/"}],
+  "db": "/var/lib/fne-monitor/monitor.db",
+  "names": "/var/lib/fne-monitor/callsigns.json",
+  "first_names": "/var/lib/fne-monitor/first_names.json",
+  "unit": "dvmfne",
+  "backfill": "-3d",
+  "keep_days": 90,
+  "listen": "127.0.0.1",
+  "port": 8090,
+  "ber_sites": [100001],
+  "talkgroups": {"1": "Talkgroup 1", "2001": "Example group"},
+  "sites": {"100001": {"name": "Example site", "site_id": 1}}
+}

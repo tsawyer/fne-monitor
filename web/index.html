@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Activity</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f6f7;color:#2d3338;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+nav{background:#263746;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+nav div{max-width:1100px;margin:auto;padding:12px 16px;display:flex;gap:24px;align-items:baseline}
+nav a{color:#dce3e8;text-decoration:none}nav a:hover{color:#fff}nav a.brand{color:#fff;font-weight:600;font-size:18px}
+main{max-width:1100px;margin:auto;padding:24px 16px 48px}
+h1{font-size:30px;margin:0 0 20px;color:#252b30;font-weight:600}
+h2{font-size:18px;margin:0;color:#39434a;font-weight:600}
+.top{display:grid;grid-template-columns:1fr 2fr;gap:20px;margin-bottom:20px}
+.card{background:#fff;border:1px solid #d9dee2;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;margin-bottom:20px}
+.top .card{margin:0}
+.head{background:#e9eef1;padding:9px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.head label{font-size:14px;color:#56616a}
+.body{padding:16px;min-height:132px}
+.big{font-size:30px;font-weight:600;line-height:1.25}
+.sub{color:#5f6971}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#9aa3aa;margin-right:8px}
+.dot.up{background:#2e8b57}.dot.down{background:#b83a32}
+.live{border-color:#286a94;box-shadow:0 0 0 2px #286a94}
+.live .head{background:#286a94}.live h2{color:#fff}
+.talker+.talker{border-top:1px solid #e4e7e9;margin-top:12px;padding-top:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:14px;color:#56616a;padding:8px 16px;border-bottom:2px solid #d3d9dd;white-space:nowrap}
+td{padding:8px 16px;border-top:1px solid #e4e7e9;white-space:nowrap}
+td small{color:#5f6971;margin-left:6px}
+td small.id{display:block;margin-left:0;line-height:1.3}
+.name{font-weight:400}
+.n{text-align:right}
+.tag{font-size:12px;background:#f3e3e1;color:#8f2d26;border-radius:4px;padding:1px 6px;margin-left:6px}
+footer{color:#5f6971;font-size:14px}
+.narrow{display:none}
+@media(max-width:700px){.narrow{display:inline}.top{grid-template-columns:1fr}.body{min-height:0}th,td{padding:8px 6px;font-size:14px}th:first-child,td:first-child{padding-left:12px}th:last-child,td:last-child{padding-right:12px}.wide,#heard small{display:none}#heard td,#sites td{white-space:normal}#heard .n{white-space:nowrap}}
+</style>
+</head>
+<body>
+<nav><div id="nav"><a class="brand" href="./">Live Activity</a></div></nav>
+<main>
+<h1>Live Activity</h1>
+<div class="top">
+  <section class="card"><div class="head"><h2>Status</h2></div>
+    <div class="body"><div class="big"><span id="dot" class="dot"></span><span id="fne">Connecting</span></div>
+    <div id="uptime" class="sub"></div><div id="since" class="sub"></div></div></section>
+  <section class="card" id="talkcard"><div class="head"><h2>Current Talker</h2></div>
+    <div class="body" id="talk" aria-live="polite"></div></section>
+</div>
+<section class="card"><div class="head"><h2>Last Heard</h2>
+  <label><input type="checkbox" id="short"> Hide calls under 1 second</label></div>
+  <div class="scroll"><table><thead><tr><th>Time</th><th>Radio</th><th class="wide">Talkgroup</th><th>Site</th><th class="n">Duration</th><th class="n">BER</th></tr></thead><tbody id="heard"></tbody></table></div></section>
+<section class="card"><div class="head"><h2>Sites</h2></div>
+  <div class="scroll"><table><thead><tr><th>Site</th><th class="wide">Peer ID</th><th>Last RF</th><th class="n">Last BER</th></tr></thead><tbody id="sites"></tbody></table></div></section>
+<footer>Times are in your local time zone. BER shows n/a for sites that don't report it reliably yet.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let state = null, skew = 0, online = false;
+function el(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+const now = () => Date.now() / 1000 + skew;
+function span(s) {
+  s = Math.max(0, Math.floor(s));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`;
+}
+function when(t) {
+  if (!t) return "never";
+  const d = new Date(t * 1000), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+const pct = b => b == null ? "n/a" : b.toFixed(2) + "%";
+const site = c => (c.site_name || c.site) + (c.site_id != null ? ` (site ${c.site_id})` : "");
+const dest = c => c.group ? `TG ${c.dst}` : `Unit ${c.dst}`;
+function who(node, c) { node.append(el("strong", c.callsign || c.src)); if (c.name) node.append(" ", el("span", c.name, "name")); return node; }
+function row(cells) { const tr = el("tr"); tr.append(...cells); return tr; }
+function link(text, url, cls) { const a = el("a", text, cls); a.href = url; return a; }
+function draw() {
+  if (!state) return;
+  document.title = state.page.title + " Live Activity";
+  $("nav").replaceChildren(link(state.page.title, "./", "brand"), ...state.page.links.map(l => link(l.text, l.url)));
+  const talk = $("talk"); talk.replaceChildren();
+  $("talkcard").classList.toggle("live", online && state.talkers.length > 0);
+  if (!online) talk.append(el("div", "Reconnecting to live data", "sub"));
+  else if (!state.talkers.length) {
+    talk.append(el("div", "No one is talking", "big sub"));
+    const last = state.heard.find(c => c.duration != null);  // rejected calls have no duration
+    if (last) talk.append(el("div", `Last call ended ${when(last.end)}`, "sub"));
+  } else for (const c of state.talkers) {
+    const d = el("div", null, "talker"), t = who(el("div", null, "big"), c);
+    if (c.encrypted) t.append(el("span", "encrypted", "tag"));
+    const timer = el("span", span(now() - c.start)); timer.dataset.start = c.start;
+    const line = el("div", `Radio ID ${c.src} on ${dest(c)}${c.tg_name ? " " + c.tg_name : ""}, talking for `, "sub"); line.append(timer);
+    d.append(t, el("div", `${site(c)}, peer ${c.peer}`), line); talk.append(d);
+  }
+  const rows = state.heard.filter(c => !$("short").checked || c.duration == null || c.duration >= 1).slice(0, 50).map(c => {
+    const r = who(el("td"), c), t = el("td", dest(c), "wide"), rejected = c.duration == null, dur = el("td", rejected ? "" : c.duration.toFixed(1) + " s", "n");
+    if (c.encrypted) r.append(el("span", "encrypted", "tag"));
+    if (rejected) { t.append(el("span", "rejected", "tag")); r.append(el("span", "rejected " + c.dst, "tag narrow")); }  // phones hide the talkgroup column
+    if (c.callsign) r.append(el("small", c.src, "id"));
+    if (c.tg_name) t.append(el("small", c.tg_name));
+    if (c.lost) dur.append(el("span", "signal lost", "tag"));
+    return row([el("td", when(c.end)), r, t, el("td", site(c)), dur, el("td", rejected ? "" : pct(c.ber), "n")]);
+  });
+  if (!rows.length) { const td = el("td", "No calls recorded yet", "sub"); td.colSpan = 6; rows.push(row([td])); }
+  $("heard").replaceChildren(...rows);
+  $("sites").replaceChildren(...state.sites.map(s => row([el("td", site(s)), el("td", s.peer, "wide"), el("td", s.heard ? when(s.heard) : "none yet"), el("td", pct(s.ber), "n")])));
+  tick();
+}
+function tick() {
+  if (!state) return;
+  const f = state.fne;
+  $("dot").className = "dot " + (!online ? "" : f.running ? "up" : "down");
+  $("fne").textContent = !online ? "Reconnecting" : f.running ? "FNE online" : "FNE offline";
+  $("uptime").textContent = online && f.running && f.up_since ? "Up " + span(now() - f.up_since) : "";
+  $("since").textContent = online && f.running && f.up_since ? "Since " + when(f.up_since) : "";
+  document.querySelectorAll("[data-start]").forEach(e => e.textContent = span(now() - e.dataset.start));
+}
+$("short").onchange = draw;
+const es = new EventSource("api/events");
+es.onmessage = e => { state = JSON.parse(e.data); skew = state.now - Date.now() / 1000; online = true; draw(); };
+es.onerror = () => { online = false; draw(); if (es.readyState === 2) setTimeout(() => location.reload(), 15000); };
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

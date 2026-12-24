@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.db
+*.db-*
+.DS_Store
+
+# Private to this installation; see the example files
+settings.json
+awp25-monitor.service

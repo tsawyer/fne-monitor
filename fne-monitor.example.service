@@ -1,0 +1,23 @@
+[Unit]
+Description=DVM FNE activity monitor (read-only web page)
+After=network.target
+
+[Service]
+User=fnemon
+SupplementaryGroups=systemd-journal
+StateDirectory=fne-monitor
+ExecStart=/usr/bin/python3 /opt/fne-monitor/monitor.py
+Restart=always
+RestartSec=5
+Nice=10
+MemoryMax=400M
+CPUQuota=50%
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
