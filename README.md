@@ -50,7 +50,8 @@ curl http://127.0.0.1:8090/api/state
 
 | Setting | Meaning | Default |
 | --- | --- | --- |
-| `title` | name in the page header | `DVM FNE` |
+| `title` | name in the page header and browser tab | `DVM FNE` |
+| `logo` | full path of a square image for the header and the browser tab, bookmark and home screen icon | none |
 | `links` | header links, each with `text` and `url` | none |
 | `db` | call history database | `monitor.db` in the working directory |
 | `names` | JSON file of radio ID to callsign | none |

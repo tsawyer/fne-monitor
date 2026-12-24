@@ -6,4 +6,4 @@ __pycache__/
 
 # Private to this installation; see the example files
 settings.json
-awp25-monitor.service
+logo.*

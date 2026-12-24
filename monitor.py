@@ -6,6 +6,7 @@ the web page plus live JSON (/api/state, /api/events). Standard library only.
 """
 import argparse
 import json
+import mimetypes
 import os
 import re
 import sqlite3
@@ -201,7 +202,8 @@ class Store:
                                   site_id=conf.get("site_id"), contact=s["contact"], heard=s["heard"],
                                   ber=last[0] if last and self.ber_ok(peer) else None))
             talkers = sorted((self.describe(c) for c in self.active.values()), key=lambda c: -c["start"])
-            page = dict(title=self.settings.get("title", "DVM FNE"), links=self.settings.get("links", []))
+            page = dict(title=self.settings.get("title", "DVM FNE"), links=self.settings.get("links", []),
+                        logo=bool(self.settings.get("logo")))
             return dict(version=self.version, now=time.time(), page=page,
                         fne=dict(running=self.running, up_since=self.up_since),
                         talkers=talkers, heard=heard, sites=sorted(sites, key=lambda s: s["site"]))
@@ -279,11 +281,11 @@ def make_handler(store, web):
     class Handler(BaseHTTPRequestHandler):
         timeout = 30
 
-        def reply(self, code, ctype, body):
+        def reply(self, code, ctype, body, cache="no-store"):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.end_headers()
             self.wfile.write(body)
 
@@ -294,6 +296,10 @@ def make_handler(store, web):
                     self.reply(200, "application/json", json.dumps(store.state()).encode())
                 elif path == "/api/events":
                     self.events()
+                elif path == "/logo" and store.settings.get("logo"):
+                    with open(store.settings["logo"], "rb") as f:
+                        ctype = mimetypes.guess_type(store.settings["logo"])[0] or "image/png"
+                        self.reply(200, ctype, f.read(), "max-age=86400")
                 elif path in pages:
                     name, ctype = pages[path]
                     with open(os.path.join(web, name), "rb") as f:
