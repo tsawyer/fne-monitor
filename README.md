@@ -29,7 +29,7 @@ Each `dvmhost` also needs `allowActivityTransfer: true`, and `allowDiagnosticTra
 As root:
 
 ```sh
-git clone <this repository's URL> /opt/fne-monitor
+git clone https://github.com/tsawyer/fne-monitor.git /opt/fne-monitor
 cd /opt/fne-monitor
 useradd --system --no-create-home --shell /usr/sbin/nologin fnemon
 cp settings.example.json settings.json
