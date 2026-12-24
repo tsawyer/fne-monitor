@@ -44,6 +44,17 @@ systemctl enable --now fne-monitor
 curl http://127.0.0.1:8090/api/state
 ```
 
+## Updating
+
+As root:
+
+```sh
+cd /opt/fne-monitor && git pull && systemctl restart fne-monitor
+```
+
+Your `settings.json` and call history are left alone. If `fne-monitor.example.service` changed, copy it to
+`/etc/systemd/system/fne-monitor.service` again and run `systemctl daemon-reload` before restarting.
+
 ## Settings
 
 `settings.json` is ignored by git. Every setting is optional. Restart the service after a change.
