@@ -1,0 +1,102 @@
+# DVM FNE Live Activity Monitor
+
+A small, read-only web page showing live activity on a [DVMProject](https://github.com/DVMProject/dvmhost)
+FNE: who is talking now, recently heard calls with duration and BER, rejected key-ups, and when each site was
+last heard. The page updates by itself.
+
+It follows the `dvmfne` system journal and keeps its own call history in SQLite. It never connects to
+or changes the FNE. This is an independent hobby project, not part of DVMProject.
+
+## Requirements
+
+- Linux with systemd 247 or newer (developed on Debian 12)
+- Python 3, standard library only
+- `dvmfne` running as a systemd service on the same machine
+
+The monitor depends on these `dvmfne` settings:
+
+| Setting | Needed value | Why |
+| --- | --- | --- |
+| `useSyslog` | `true` | puts the FNE log in the journal |
+| `allowActivityTransfer` | `true` | accepts call activity from the hosts |
+| `logActivityToLog` | `true` | writes that activity to the log. **It is off by default, and no calls appear without it.** |
+| `allowDiagnosticTransfer` | `true` | accepts the detailed BER lines (optional) |
+
+Each `dvmhost` also needs `allowActivityTransfer: true`, and `allowDiagnosticTransfer: true` for detailed BER.
+
+## Install
+
+As root:
+
+```sh
+git clone <this repository's URL> /opt/fne-monitor
+cd /opt/fne-monitor
+useradd --system --no-create-home --shell /usr/sbin/nologin fnemon
+cp settings.example.json settings.json
+cp fne-monitor.example.service /etc/systemd/system/fne-monitor.service
+```
+
+Edit `settings.json`, then start it:
+
+```sh
+systemctl daemon-reload
+systemctl enable --now fne-monitor
+curl http://127.0.0.1:8090/api/state
+```
+
+## Settings
+
+`settings.json` is ignored by git. Every setting is optional. Restart the service after a change.
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `title` | name in the page header | `DVM FNE` |
+| `links` | header links, each with `text` and `url` | none |
+| `db` | call history database | `monitor.db` in the working directory |
+| `names` | JSON file of radio ID to callsign | none |
+| `first_names` | JSON file of radio ID to first name | none |
+| `unit` | systemd unit of the FNE | `dvmfne` |
+| `backfill` | how far back to read on the first run, as a `journalctl --since` value | `-3d` |
+| `keep_days` | days of history to keep | `90` |
+| `listen`, `port` | address and port to serve on | `127.0.0.1`, `8090` |
+| `ber_sites` | peer IDs whose BER is always shown | none |
+| `talkgroups` | talkgroup number to name | none |
+| `sites` | peer ID to a site `name` and `site_id` | none |
+
+BER shows `n/a` for a site until it reports a nonzero value, because some hosts always report zero.
+List a peer in `ber_sites` if you know its BER is reliable.
+
+The name files are plain JSON, and are reread when they change:
+
+```json
+{"1234567": "N0CALL"}
+```
+
+`db`, `names`, `first_names`, `unit`, `backfill`, `keep_days`, `listen` and `port` can also be given on the
+command line, which overrides the file. See `python3 monitor.py --help`.
+
+## Putting it on the web
+
+The monitor has no login or HTTPS, so keep it on `127.0.0.1` behind a web server. For nginx:
+
+```nginx
+location = /live { return 301 /live/; }
+location /live/ {
+    proxy_pass http://127.0.0.1:8090/;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+}
+```
+
+Anyone who can open the page can see radio IDs, callsigns, names, talkgroups, sites and peer IDs.
+
+## Tests
+
+```sh
+python3 test_monitor.py
+```
+
+## License
+
+[MIT](LICENSE)
