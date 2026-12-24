@@ -75,8 +75,8 @@ Your `settings.json` and call history are left alone. If `fne-monitor.example.se
 | `talkgroups` | talkgroup number to name | none |
 | `sites` | peer ID to a site `name` and `site_id` | none |
 
-BER shows `n/a` for a site until it reports a nonzero value, because some hosts always report zero.
-List a peer in `ber_sites` if you know its BER is reliable.
+BER shows `n/a` for a site until it reports a nonzero value. List a peer in `ber_sites` only if you know its
+BER is reliable; see [Known limitation](#known-limitation).
 
 The name files are plain JSON, and are reread when they change:
 
@@ -86,6 +86,17 @@ The name files are plain JSON, and are reread when they change:
 
 `db`, `names`, `first_names`, `unit`, `backfill`, `keep_days`, `listen` and `port` can also be given on the
 command line, which overrides the file. See `python3 monitor.py --help`.
+
+## Known limitation
+
+**BER stays at `n/a` for V.24/DFSI hosts running the released `dvmhost` R06.** A bug in that version makes these
+hosts report zero errors on every call, however poor the signal. The monitor shows `n/a` rather than a
+misleading 0.00%. Everything else on the page works normally.
+
+Don't add an affected host to `ber_sites`, or its calls will always show 0.00%. Once a host has a `dvmhost`
+version with the bug fixed, its BER appears by itself after the first call with errors.
+
+Hosts using an over-the-air modem count errors differently and should not be affected.
 
 ## Putting it on the web
 
