@@ -59,7 +59,7 @@ footer{color:#5f6971;font-size:14px}
   <label><input type="checkbox" id="short"> Hide calls under 1 second</label></div></div>
   <div class="scroll"><table><thead><tr><th>Time</th><th>Radio</th><th class="wide">Talkgroup</th><th>Site</th><th class="n">Duration</th><th class="n">BER</th></tr></thead><tbody id="heard"></tbody></table></div></section>
 <section class="card"><div class="head"><h2>Sites</h2>
-  <label>Site <select id="site"><option value="">None</option></select></label></div>
+  <label>Sites <select id="site"><option value="">None</option></select></label></div>
   <div class="scroll"><table><thead><tr><th>Site</th><th class="wide">Peer ID</th><th>Last RF</th><th class="n">Last BER</th></tr></thead><tbody id="sites"></tbody></table></div></section>
 <footer>Times are in your local time zone. BER shows n/a for sites that don't report it reliably yet.</footer>
 </main>
@@ -80,6 +80,8 @@ function when(t) {
 }
 const pct = b => b == null ? "n/a" : b.toFixed(2) + "%";
 const site = c => (c.site_name || c.site) + (c.site_id != null ? ` (site ${c.site_id})` : "");
+// "AWP-" for AWP-HOME; a name without a dash is its own group.
+const group = s => (s.site_name || s.site).replace(/-.*/, "-");
 const dest = c => c.group ? `TG ${c.dst}` : `Unit ${c.dst}`;
 function who(node, c) { node.append(el("strong", c.callsign || c.src)); if (c.name) node.append(" ", el("span", c.name, "name")); return node; }
 function row(cells) { const tr = el("tr"); tr.append(...cells); return tr; }
@@ -133,7 +135,7 @@ function draw() {
     d.append(t, el("div", `${site(c)}, peer ${c.peer}`), line); talk.append(d);
   }
   fill($("radio"), state.radios.map(r => [r.src, r.callsign ? `${r.callsign} ${r.src}` : r.src]));
-  fill($("site"), state.sites.map(s => [s.peer, site(s)]));
+  fill($("site"), [...new Set(state.sites.map(group))].sort().map(g => [g, g]));
   const loading = $("radio").value && !picked.calls, heard = $("radio").value ? picked.calls || [] : state.heard;
   const rows = heard.filter(c => !$("short").checked || c.duration == null || c.duration >= 1).slice(0, 50).map(c => {
     const r = who(el("td"), c), t = el("td", dest(c), "wide"), rejected = c.duration == null, dur = el("td", rejected ? "" : c.duration.toFixed(1) + " s", "n");
@@ -146,7 +148,7 @@ function draw() {
   });
   if (!rows.length) { const td = el("td", loading ? "Loading" : $("radio").value ? "No calls to show" : "No calls recorded yet", "sub"); td.colSpan = 6; rows.push(row([td])); }
   $("heard").replaceChildren(...rows);
-  $("sites").replaceChildren(...state.sites.filter(s => !$("site").value || $("site").value === String(s.peer)).map(s => row([el("td", site(s)), el("td", s.peer, "wide"), el("td", s.heard ? when(s.heard) : "none yet"), el("td", pct(s.ber), "n")])));
+  $("sites").replaceChildren(...state.sites.filter(s => !$("site").value || $("site").value === group(s)).map(s => row([el("td", site(s)), el("td", s.peer, "wide"), el("td", s.heard ? when(s.heard) : "none yet"), el("td", pct(s.ber), "n")])));
   tick();
 }
 function tick() {
