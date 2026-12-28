@@ -14,12 +14,14 @@ nav div{max-width:1100px;margin:auto;padding:8px 16px;min-height:53px;display:fl
 nav a{color:#dce3e8;text-decoration:none}nav a:hover{color:#fff}nav a.brand{display:flex;gap:12px;align-items:center;color:#fff;font-weight:600;font-size:18px}
 nav img{height:44px}
 main{max-width:1100px;margin:auto;padding:24px 16px 48px}
-h2{font-size:18px;margin:0;color:#39434a;font-weight:600}
+h2{white-space:nowrap;font-size:18px;margin:0;color:#39434a;font-weight:600}
 .top{display:grid;grid-template-columns:1fr 2fr;gap:20px;margin-bottom:20px}
 .card{background:#fff;border:1px solid #d9dee2;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.06);overflow:hidden;margin-bottom:20px}
 .top .card{margin:0}
 .head{background:#e9eef1;padding:9px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
 .head label{font-size:14px;color:#56616a}
+.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 20px}
+.head select{font:inherit;color:#2d3338;background:#fff;border:1px solid #b9c2c8;border-radius:4px;padding:2px 6px;margin-left:4px;max-width:210px}
 .body{padding:16px;min-height:132px}
 .big{font-size:30px;font-weight:600;line-height:1.25}
 .sub{color:#5f6971}
@@ -53,9 +55,11 @@ footer{color:#5f6971;font-size:14px}
     <div class="body" id="talk" aria-live="polite"></div></section>
 </div>
 <section class="card"><div class="head"><h2>Last Heard</h2>
-  <label><input type="checkbox" id="short"> Hide calls under 1 second</label></div>
+  <div class="tools"><label>Radio ID <select id="radio"><option value="">None</option></select></label>
+  <label><input type="checkbox" id="short"> Hide calls under 1 second</label></div></div>
   <div class="scroll"><table><thead><tr><th>Time</th><th>Radio</th><th class="wide">Talkgroup</th><th>Site</th><th class="n">Duration</th><th class="n">BER</th></tr></thead><tbody id="heard"></tbody></table></div></section>
-<section class="card"><div class="head"><h2>Sites</h2></div>
+<section class="card"><div class="head"><h2>Sites</h2>
+  <label>Site <select id="site"><option value="">None</option></select></label></div>
   <div class="scroll"><table><thead><tr><th>Site</th><th class="wide">Peer ID</th><th>Last RF</th><th class="n">Last BER</th></tr></thead><tbody id="sites"></tbody></table></div></section>
 <footer>Times are in your local time zone. BER shows n/a for sites that don't report it reliably yet.</footer>
 </main>
@@ -80,6 +84,28 @@ const dest = c => c.group ? `TG ${c.dst}` : `Unit ${c.dst}`;
 function who(node, c) { node.append(el("strong", c.callsign || c.src)); if (c.name) node.append(" ", el("span", c.name, "name")); return node; }
 function row(cells) { const tr = el("tr"); tr.append(...cells); return tr; }
 function link(text, url, cls) { const a = el("a", text, cls); a.href = url; return a; }
+// Refill a filter list, only when it changed so an open list isn't disturbed. "None" stays first and turns the filter off.
+function fill(select, items) {
+  const key = JSON.stringify(items), old = select.value;
+  if (select.dataset.key === key) return;
+  select.dataset.key = key;
+  select.replaceChildren(select.options[0], ...items.map(([value, text]) => { const o = el("option", text); o.value = value; return o; }));
+  select.value = old;
+  if (select.selectedIndex < 0) select.value = "";
+}
+// Calls of the chosen radio, which can be older than the newest calls in the live data.
+let picked = { src: "", calls: null };
+async function pick() {
+  const src = $("radio").value;
+  if (src !== picked.src) { picked = { src, calls: null }; draw(); }
+  if (!src) return;
+  try {
+    const r = await fetch("api/heard?src=" + src);
+    if (!r.ok) throw r.status;
+    const calls = await r.json();
+    if (src === picked.src) { picked.calls = calls; draw(); }
+  } catch { /* the next live update tries again */ }
+}
 let shown = "";
 function header(page) {
   if (JSON.stringify(page) === shown) return;
@@ -106,7 +132,10 @@ function draw() {
     const line = el("div", `Radio ID ${c.src} on ${dest(c)}${c.tg_name ? " " + c.tg_name : ""}, talking for `, "sub"); line.append(timer);
     d.append(t, el("div", `${site(c)}, peer ${c.peer}`), line); talk.append(d);
   }
-  const rows = state.heard.filter(c => !$("short").checked || c.duration == null || c.duration >= 1).slice(0, 50).map(c => {
+  fill($("radio"), state.radios.map(r => [r.src, r.callsign ? `${r.callsign} ${r.src}` : r.src]));
+  fill($("site"), state.sites.map(s => [s.peer, site(s)]));
+  const loading = $("radio").value && !picked.calls, heard = $("radio").value ? picked.calls || [] : state.heard;
+  const rows = heard.filter(c => !$("short").checked || c.duration == null || c.duration >= 1).slice(0, 50).map(c => {
     const r = who(el("td"), c), t = el("td", dest(c), "wide"), rejected = c.duration == null, dur = el("td", rejected ? "" : c.duration.toFixed(1) + " s", "n");
     if (c.encrypted) r.append(el("span", "encrypted", "tag"));
     if (rejected) { t.append(el("span", "rejected", "tag")); r.append(el("span", "rejected " + c.dst, "tag narrow")); }  // phones hide the talkgroup column
@@ -115,9 +144,9 @@ function draw() {
     if (c.lost) dur.append(el("span", "signal lost", "tag"));
     return row([el("td", when(c.end)), r, t, el("td", site(c)), dur, el("td", rejected ? "" : pct(c.ber), "n")]);
   });
-  if (!rows.length) { const td = el("td", "No calls recorded yet", "sub"); td.colSpan = 6; rows.push(row([td])); }
+  if (!rows.length) { const td = el("td", loading ? "Loading" : $("radio").value ? "No calls to show" : "No calls recorded yet", "sub"); td.colSpan = 6; rows.push(row([td])); }
   $("heard").replaceChildren(...rows);
-  $("sites").replaceChildren(...state.sites.map(s => row([el("td", site(s)), el("td", s.peer, "wide"), el("td", s.heard ? when(s.heard) : "none yet"), el("td", pct(s.ber), "n")])));
+  $("sites").replaceChildren(...state.sites.filter(s => !$("site").value || $("site").value === String(s.peer)).map(s => row([el("td", site(s)), el("td", s.peer, "wide"), el("td", s.heard ? when(s.heard) : "none yet"), el("td", pct(s.ber), "n")])));
   tick();
 }
 function tick() {
@@ -129,9 +158,10 @@ function tick() {
   $("since").textContent = online && f.running && f.up_since ? "Since " + when(f.up_since) : "";
   document.querySelectorAll("[data-start]").forEach(e => e.textContent = span(now() - e.dataset.start));
 }
-$("short").onchange = draw;
+$("short").onchange = $("site").onchange = draw;
+$("radio").onchange = pick;
 const es = new EventSource("api/events");
-es.onmessage = e => { state = JSON.parse(e.data); skew = state.now - Date.now() / 1000; online = true; draw(); };
+es.onmessage = e => { state = JSON.parse(e.data); skew = state.now - Date.now() / 1000; online = true; draw(); pick(); };
 es.onerror = () => { online = false; draw(); if (es.readyState === 2) setTimeout(() => location.reload(), 15000); };
 setInterval(tick, 1000);
 </script>

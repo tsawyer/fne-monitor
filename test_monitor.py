@@ -82,6 +82,14 @@ class T1(unittest.TestCase):
             self.assertEqual((h["src"], h["dst"], h["group"], h["duration"], h["ber"], h["lost"]), (1234567, 2001, True, 2.0, None, False))
             self.s.feed(b + 50, P % (t, "", "start", 5, 2001)); self.assertEqual(self.s.state()["talkers"], [])  # network to MMDVM
         self.assertEqual(self.s.state()["sites"][0]["heard"], 302)
+    def test_radio_filter(self):
+        self.s.names["callsign"] = {"1234567": "N0CALL"}
+        self.s.feed(50, S.replace("1234567", "42")); self.s.feed(52, E)
+        for b in range(100, 1300, 10): self.s.feed(b, S); self.s.feed(b + 2, E)
+        st = self.s.state(); self.assertEqual((len(st["heard"]), {c["src"] for c in st["heard"]}), (100, {1234567}))
+        self.assertEqual(st["radios"], [{"src": 1234567, "callsign": "N0CALL"}, {"src": 42, "callsign": None}])
+        self.assertEqual([c["end"] for c in self.s.heard(42)], [52])  # older than the newest 100 calls
+        self.assertEqual((len(self.s.heard(1234567)), self.s.heard(7)), (100, []))
     def test_ignored_lines(self):
         for m in ("junk", A.replace("P25 RF", "P25 Net") + "network voice transmission from 1 to TG 2"):
             self.s.feed(1, m)

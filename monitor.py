@@ -2,7 +2,7 @@
 """Read-only DVM FNE activity monitor.
 
 Follows the dvmfne journal, keeps its own call history in SQLite, and serves
-the web page plus live JSON (/api/state, /api/events). Standard library only.
+the web page plus live JSON (/api/state, /api/events, /api/heard). Standard library only.
 """
 import argparse
 import json
@@ -202,10 +202,11 @@ class Store:
                     callsign=self.names["callsign"].get(str(c["src"])), name=self.names["name"].get(str(c["src"])),
                     group=bool(c["grp"]), tg_name=tg, encrypted=bool(c["enc"]), start=c["start"])
 
-    def state(self):
+    def heard(self, src=None):
+        """The newest 100 calls, from one radio ID if given."""
         with self.cond:
             self.load_names()
-            cur = self.db.execute("SELECT * FROM calls ORDER BY end DESC LIMIT 100")
+            cur = self.db.execute("SELECT * FROM calls WHERE ?1 IS NULL OR src=?1 ORDER BY end DESC LIMIT 100", (src,))
             cols = [d[0] for d in cur.description]
             heard = []
             for row in cur:
@@ -214,6 +215,15 @@ class Store:
                 d.update(id=c["id"], end=c["end"], duration=c["duration"], lost=bool(c["lost"]),
                          ber=c["ber"] if self.ber_ok(c["peer"]) else None)
                 heard.append(d)
+            return heard
+
+    def state(self):
+        with self.cond:
+            heard = self.heard()
+            radios = [dict(src=src, callsign=self.names["callsign"].get(str(src)))
+                      for src, in self.db.execute("SELECT DISTINCT src FROM calls")]
+            # By callsign, then the IDs that have none.
+            radios.sort(key=lambda r: (r["callsign"] is None, r["callsign"] or "", r["src"]))
             sites = []
             for peer, s in self.sites.items():
                 conf = self.settings.get("sites", {}).get(str(peer), {})
@@ -227,7 +237,8 @@ class Store:
                         logo=bool(self.settings.get("logo")))
             return dict(version=self.version, now=time.time(), page=page,
                         fne=dict(running=self.running, up_since=self.up_since),
-                        talkers=talkers, heard=heard, sites=sorted(sites, key=lambda s: s["site"]))
+                        talkers=talkers, heard=heard, radios=radios,
+                        sites=sorted(sites, key=lambda s: s["site"]))
 
 
 def parse_entry(line):
@@ -311,10 +322,16 @@ def make_handler(store, web):
             self.wfile.write(body)
 
         def do_GET(self):
-            path = self.path.split("?")[0]
+            path, _, query = self.path.partition("?")
             try:
                 if path == "/api/state":
                     self.reply(200, "application/json", json.dumps(store.state()).encode())
+                elif path == "/api/heard":
+                    src = re.fullmatch(r"src=(\d{1,8})", query)
+                    if src:
+                        self.reply(200, "application/json", json.dumps(store.heard(int(src[1]))).encode())
+                    else:
+                        self.reply(400, "text/plain", b"expected src=<radio ID>\n")
                 elif path == "/api/events":
                     self.events()
                 elif path == "/logo" and store.settings.get("logo"):
