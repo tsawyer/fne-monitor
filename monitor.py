@@ -21,6 +21,9 @@ START = re.compile(r"^A: \S+ \S+ (\S+) RF RF (?:(encrypted|late entry) )?(?:voic
 REJECT = re.compile(r"^A: \S+ \S+ (\S+) RF RF voice rejection from (\d+) to (TG )?(\d+)")
 END = re.compile(r"^A: \S+ \S+ \S+ RF (?:RF )?(end of transmission|transmission lost).*?([\d.]+) seconds, BER: ([\d.]+)%")
 TDU = re.compile(r"^I: (?:\S+ )?\(RF\) .*total frames: \d+, bits: (\d+),.*errors: (\d+), BER: ([\d.]+)%")
+# dvmpatch has no RF side; this is a call from its MMDVM side into the FNE. Its plain "P25, call start" is
+# the other direction, already logged by the site it came from.
+PATCH = re.compile(r"^I: (?:\S+ ){0,2}\(HOST\) MMDVM P25, call (start|end), srcId = (\d+), dstId = (\d+)")
 FNE_END = re.compile(r"Call End, peer = (\d+), .*?srcId = (\d+), ")
 
 TDU_WINDOW = 2.0      # detailed BER line follows the end line within this time
@@ -86,6 +89,10 @@ class Store:
                 info["heard"] = ts
                 self.changed()
                 return
+            p = PATCH.match(text)
+            if p:
+                self.patch(peer, site, ts, p[1], int(p[2]), int(p[3]))
+                return
             r = REJECT.match(text)
             if r:
                 self.reject(peer, site, ts, r)
@@ -107,6 +114,20 @@ class Store:
                 if row and ts - ended <= TDU_WINDOW:
                     self.db.execute("UPDATE calls SET ber=?, errors=? WHERE id=?", (ber, errors, row))
                     self.changed()
+
+    def patch(self, peer, site, ts, event, src, dst):
+        """Start or end of a call from dvmpatch. It reports no BER."""
+        call = self.active.get(peer)
+        if event == "start":
+            if call:
+                self.finish(peer, ts, lost=True)
+            self.active[peer] = dict(peer=peer, site=site, mode="P25", enc=False, src=src, grp=True, dst=dst, start=ts)
+            self.sites[peer]["heard"] = ts
+            self.changed()
+        elif call:
+            # The start line can say 0 when the IDs were not known yet.
+            call["src"], call["dst"] = src or call["src"], dst or call["dst"]
+            self.finish(peer, ts, lost=False)
 
     def reject(self, peer, site, ts, r):
         """A key-up the site refused, such as an unknown talkgroup. Stored as a call with no duration."""

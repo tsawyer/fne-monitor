@@ -72,6 +72,16 @@ class T1(unittest.TestCase):
         self.assertEqual((st["talkers"], st["sites"][0]["heard"], st["sites"][0]["ber"]), ([], 200, 2.5))
         self.s.feed(300, S); self.s.feed(301, R); self.assertEqual(len(self.s.state()["talkers"]), 1)  # ongoing call unaffected
         self.s.feed(303, E); self.assertEqual(self.s.state()["heard"][0]["duration"], 2.0)
+    def test_patch_call(self):
+        P = "U: 009000001 ( PATCH-A) I: %s(HOST) %sP25, call %s, srcId = %d, dstId = %d"
+        for i, t in enumerate(("", "2026-12-28 07:09:36.794 ", "2026-12-28T07:15:08.843 ")):
+            b = 100 * (i + 1)
+            self.s.feed(b, P % (t, "MMDVM ", "start", 0, 0)); self.assertEqual(self.s.state()["talkers"][0]["peer"], 9000001)
+            self.s.feed(b + 2, P % (t, "MMDVM ", "end", 1234567, 2001) + ", dur = 2s"); st = self.s.state(); h = st["heard"][0]
+            self.assertEqual((st["talkers"], len(st["heard"])), ([], i + 1))  # IDs come from the end line
+            self.assertEqual((h["src"], h["dst"], h["group"], h["duration"], h["ber"], h["lost"]), (1234567, 2001, True, 2.0, None, False))
+            self.s.feed(b + 50, P % (t, "", "start", 5, 2001)); self.assertEqual(self.s.state()["talkers"], [])  # network to MMDVM
+        self.assertEqual(self.s.state()["sites"][0]["heard"], 302)
     def test_ignored_lines(self):
         for m in ("junk", A.replace("P25 RF", "P25 Net") + "network voice transmission from 1 to TG 2"):
             self.s.feed(1, m)
