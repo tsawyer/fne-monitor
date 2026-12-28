@@ -89,14 +89,13 @@ command line, which overrides the file. See `python3 monitor.py --help`.
 
 ## Known limitation
 
-**BER stays at `n/a` for V.24/DFSI hosts running the released `dvmhost` R06.** A bug in that version makes these
-hosts report zero errors on every call, however poor the signal. The monitor shows `n/a` rather than a
-misleading 0.00%. Everything else on the page works normally.
+**BER may show `n/a` for V.24/DFSI hosts on `dvmhost` R06.** Error counts from these hosts aren't reported
+correctly in R06A00. This is fixed in the `r06a02_dev` branch
+([DVMProject/dvmhost#155](https://github.com/DVMProject/dvmhost/pull/155)). Once a host has the fix, its BER
+appears by itself after the first call with errors.
 
-Don't add an affected host to `ber_sites`, or its calls will always show 0.00%. Once a host has a `dvmhost`
-version with the bug fixed, its BER appears by itself after the first call with errors.
-
-Hosts using an over-the-air modem count errors differently and should not be affected.
+Don't add a host without the fix to `ber_sites`, or its calls will always show 0.00%. Hosts using an
+over-the-air modem count errors differently and should not be affected.
 
 ## Putting it on the web
 
