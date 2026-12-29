@@ -99,19 +99,52 @@ over-the-air modem count errors differently and should not be affected.
 
 ## Putting it on the web
 
-The monitor has no login or HTTPS, so keep it on `127.0.0.1` behind a web server. For nginx:
+The monitor has no login or HTTPS, so keep it on `127.0.0.1` behind a web server. Any web server that can proxy
+will do. This example uses nginx, and the standard Debian package is all you need:
+
+```sh
+sudo apt install nginx
+```
+
+The two `location` blocks go inside a `server` block. On a new Debian install that is in
+`/etc/nginx/sites-available/default`; if you already have a site, add them to its file.
 
 ```nginx
-location = /live { return 301 /live/; }
-location /live/ {
-    proxy_pass http://127.0.0.1:8090/;
-    proxy_http_version 1.1;
-    proxy_set_header Connection "";
-    proxy_buffering off;
+server {
+    listen 80;
+    server_name fne.example.com;
+
+    location = /live { return 301 /live/; }
+    location /live/ {
+        proxy_pass http://127.0.0.1:8090/;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+    }
 }
 ```
 
-Anyone who can open the page can see radio IDs, callsigns, names, talkgroups, sites and peer IDs.
+Keep the slash at the end of the `proxy_pass` line, or the monitor answers "not found". `proxy_buffering off`
+lets live updates through without delay.
+
+Check the configuration and load it:
+
+```sh
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The page is then at `http://fne.example.com/live/`. If you use a firewall, open port 80, and 443 for HTTPS. Leave
+8090 closed.
+
+For HTTPS, point a domain name at the server, then let certbot get a certificate and update the nginx site:
+
+```sh
+sudo apt install certbot python3-certbot-nginx
+sudo certbot --nginx -d fne.example.com
+```
+
+Anyone who can open the page can see radio IDs, callsigns, names, talkgroups, sites and peer IDs. To limit who can
+see it, add a password with nginx's `auth_basic`.
 
 ## Tests
 
